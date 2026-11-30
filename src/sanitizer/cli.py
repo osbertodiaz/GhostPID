@@ -23,6 +23,7 @@ informe y se borran al terminar, salvo con `--keep-intermediate`.
 from __future__ import annotations
 
 import argparse
+import re
 import json
 import shutil
 import sys
@@ -65,6 +66,7 @@ def sanitize_document(
     repair_passes: int = 1,
     run_audit: bool = True,
     keep_intermediate: bool = False,
+    output_stem: str | None = None,
 ) -> DocResult:
     """Pipeline completo para un documento."""
     started = time.monotonic()
@@ -73,7 +75,9 @@ def sanitize_document(
     tmp = report_dir / "intermedio"
     tmp.mkdir(parents=True, exist_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
-    output = out_dir / f"{src.stem}.sanitized.pdf"
+    # `output_stem`: nombre neutro (PID_001) cuando el original delata la
+    # planta, el proyecto o el cliente; el mapa guarda la correspondencia
+    output = out_dir / f"{output_stem or src.stem}.sanitized.pdf"
 
     # 1-2) Anonimizar y limpiar metadatos
     anon = tmp / "anonimizado.pdf"
@@ -162,6 +166,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--map", type=Path, help=tr("mapa común para todo el proyecto (numeración compartida)", "shared map for the whole project (shared numbering)"))
     parser.add_argument("--repair", type=int, default=1, metavar="N", help=tr("pasadas de autocorrección (0 = ninguna)", "self-repair passes (0 = none)"))
     parser.add_argument("--no-audit", action="store_true", help=tr("no auditar (más rápido, menos seguro)", "skip the audit (faster, less safe)"))
+    parser.add_argument(
+        "--rename",
+        metavar="PREFIJO",
+        help=tr(
+            "nombra las salidas PREFIJO_001, PREFIJO_002… (el original puede contener la planta o el proyecto; el mapa guarda la correspondencia)",
+            "name the outputs PREFIX_001, PREFIX_002… (the original name may contain the site or project; the map keeps the correspondence)",
+        ),
+    )
     parser.add_argument("--keep-intermediate", action="store_true", help=tr("conservar los PDF intermedios", "keep the intermediate PDFs"))
     parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     args = parser.parse_args(argv)
@@ -182,6 +194,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error(tr("{label} debe estar dentro de data/: contiene valores originales", "{label} must be inside data/: it contains original values", label=label))
     if args.map is not None and not inside_data(args.map):
         parser.error(tr("--map debe estar dentro de data/: contiene valores originales", "--map must be inside data/: it contains original values"))
+    if args.rename is not None and not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,30}", args.rename):
+        parser.error(tr("--rename solo admite letras, dígitos, '-' y '_'", "--rename only accepts letters, digits, '-' and '_'"))
     if args.repair < 0:
         parser.error(tr("--repair no puede ser negativo", "--repair cannot be negative"))
 
@@ -190,12 +204,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error(tr("no se encontró ningún PDF", "no PDF found"))
 
     results: list[DocResult] = []
-    for pdf in pdfs:
+    for index, pdf in enumerate(pdfs, 1):
+        output_stem = f"{args.rename}_{index:03d}" if args.rename else None
         map_path = args.map or args.maps / f"{pdf.stem}.map.json"
         print(f"→ {pdf}", flush=True)
         try:
             doc = sanitize_document(
-                pdf, config, args.out, args.reports, map_path, args.repair, not args.no_audit, args.keep_intermediate
+                pdf, config, args.out, args.reports, map_path, args.repair, not args.no_audit, args.keep_intermediate, output_stem
             )
         except (ValueError, MapError, OSError) as exc:
             doc = DocResult(pdf.name, error=str(exc))
