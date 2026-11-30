@@ -304,6 +304,21 @@ Puntos clave:
 - **Patrones:** para cosas con forma fija, como números de plano o de
   proyecto, usa `patterns` con una expresión regular y pon siempre ejemplos
   reales del formato en `examples`. La herramienta comprueba que encajan.
+- **Patrones genéricos de `base.yaml`:** sin escribir nada, se sustituyen el
+  nº de proyecto, trabajo, comisión o pedido (`PROJECT-n`), el nº de plano o
+  documento (`DOC-n`) y el del fabricante (`VENDOR-DOC-n`), los nº de MOC/EMOC
+  (`MOC-n`), el nombre tras "Drawn by:", "Checked:", "Aprobado por:"… (se
+  borra), el titular de "© …" o "property of …" (`OWNER`), las rutas
+  `X:\…` y `\\servidor\…`, los correos y las direcciones web. Todos
+  necesitan una etiqueta o una forma inequívoca; lo que tenga forma de tag
+  sigue protegido. Si alguno sobra en un cliente: `disable: [project_ref]`.
+- **Etiqueta + valor:** un patrón con un grupo `(?P<value>…)` solo sustituye
+  ese grupo y deja la etiqueta: `'Job No\.\s*(?P<value>\d{5,})'` convierte
+  "Job No. 4711" en "Job No. PROJECT-1".
+- **`propagate: true`:** el valor encontrado junto a su etiqueta se busca
+  después en todo el documento, con la misma denominación (el nº de proyecto
+  suele repetirse dentro de los nº de plano). Solo valores de 6 caracteres o
+  más; se cambia con `detection: {propagate_min_length: N}`.
 - **Reglas heredadas:** para ajustar una regla de `base.yaml` o del ejemplo,
   repite su `id` con las claves que cambian. Para quitarla, usa
   `disable: [id]`.
@@ -329,6 +344,10 @@ Para procesar muchos PDF de una vez o integrarlo en otros procesos:
 ```bash
 # Todos los PDF de una carpeta, con un mapa común para el proyecto
 uv run sanitize data/proyecto/ --config configs/<cliente>.yaml --map data/maps/proyecto.map.json
+
+# Igual, pero con nombres de salida neutros (PID_001, PID_002…): el nombre
+# original suele llevar la planta o el proyecto. El mapa guarda cuál es cuál
+uv run sanitize data/proyecto/ --config configs/<cliente>.yaml --map data/maps/proyecto.map.json --rename PID
 
 # La UI de revisión desde la terminal
 uv run review data/plano.pdf --config configs/<cliente>.yaml

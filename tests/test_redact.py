@@ -127,6 +127,9 @@ def config(tmp_path):
     return _config(
         tmp_path,
         """
+        # La regla genérica project_ref de base.yaml también encajaría con
+        # "PROJECT NUMBER 55555": se quita para probar la regla del cliente
+        disable: [project_ref]
         substitutions:
           - id: project_number
             category: project

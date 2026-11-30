@@ -15,7 +15,8 @@ Python 3.12, uv, PyMuPDF, pikepdf, pdfplumber, OpenCV, pytesseract, pyyaml, pyte
 
 ## Comandos
 - Tests: `uv run pytest`
-- CLI completa: `uv run sanitize <pdf|carpeta>... --config configs/<cliente>.yaml [--map data/maps/<proyecto>.map.json] [--repair N]`
+- CLI completa: `uv run sanitize <pdf|carpeta>... --config configs/<cliente>.yaml [--map data/maps/<proyecto>.map.json] [--repair N] [--rename PID]`
+- Sustituciones genéricas en base.yaml: patrones con grupo `(?P<value>…)` solo sustituyen el valor (la etiqueta queda); `propagate: true` busca ese valor en todo el documento (min. `detection.propagate_min_length`)
 - UI de revisión (PyQt6): `uv run review <pdf> --config configs/<cliente>.yaml`; edita la config con ruamel (copia .bak). Tests de UI con pytest-qt y `QT_QPA_PLATFORM=offscreen`
 - Diagnóstico: `uv run inventory data/ --out data/reports [--config configs/<cliente>.yaml]`
 - Reglas: `uv run validate-config configs/<cliente>.yaml --check "texto"`
