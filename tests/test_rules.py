@@ -484,7 +484,7 @@ def test_substitution_exceptions_are_literal_and_whole(tmp_path):
             exceptions: ['prj-0000']
         """,
     )
-    rule = cfg.substitutions[0]
+    rule = next(r for r in cfg.substitutions if r.id == "project_code")
     assert rule.excepted("PRJ-0000") and not rule.excepted("PRJ-4711")
 
 

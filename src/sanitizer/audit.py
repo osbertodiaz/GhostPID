@@ -37,7 +37,7 @@ from pydantic import ConfigDict
 from sanitizer.mapping import MapError, inside_data, load_map
 from sanitizer.metadata import verify_metadata
 from sanitizer.ocr import ocr_page
-from sanitizer.redact import _blocks, _open_with_all_layers, _without_annotations, ocr_normalize, to_bytes
+from sanitizer.redact import _blocks, _open_with_all_layers, _without_annotations, match_span, ocr_normalize, to_bytes
 from sanitizer.i18n import is_spanish, tr
 
 # Términos más cortos no se buscan en los objetos del PDF ni en OCR: darían
@@ -188,12 +188,18 @@ class Blacklist:
         hits = []
         for rule_id, rx in self.patterns:
             rule = self.excepted.get(rule_id)
-            hits += [
-                (m.start(), m.end(), f"patrón '{rule_id}'")
-                for m in rx.finditer(text)
-                if not (rule and rule.excepted(m.group()))
-            ]
+            for m in rx.finditer(text):
+                start, end = match_span(m)
+                value = text[start:end]
+                if end <= start or (rule and rule.excepted(value)) or self._is_generic(value):
+                    continue
+                hits.append((start, end, f"patrón '{rule_id}'"))
         return hits
+
+    def _is_generic(self, value: str) -> bool:
+        """¿Es `value` una denominación genérica ya puesta (PROJECT-1)? Los
+        patrones con etiqueta vuelven a encajar sobre su propia sustitución."""
+        return value.casefold() in self.generics
 
     def text_hits(self, text: str) -> list[tuple[int, int, str]]:
         """Restos en texto extraído: literales (sin distinguir mayúsculas,

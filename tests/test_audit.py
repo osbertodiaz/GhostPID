@@ -35,7 +35,7 @@ def pdf(tmp_path) -> Path:
     page.insert_text((50, 80), "PUMP P-101A by Initech Pumps, 15 barg", fontsize=11)
     page.insert_text((50, 110), "FIC-1203 HH ALARM to Globex tank", fontsize=11)
     # Cajetín (franja derecha): un nombre que las reglas no conocen
-    page.insert_text((660, 520), "Drawn: Wile E. Coyote", fontsize=9)
+    page.insert_text((660, 520), "Field contact Wile E. Coyote", fontsize=9)
     page.insert_text((660, 540), "Prepared by ACME Engineering", fontsize=9)
     doc.set_metadata({"author": "Jane Engineer", "title": "Globex plant"})
     path = tmp_path / "in.pdf"

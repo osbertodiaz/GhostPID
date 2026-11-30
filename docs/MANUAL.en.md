@@ -301,6 +301,21 @@ Key points:
 - **Patterns:** for things with a fixed shape, such as drawing or project
   numbers, use `patterns` with a regular expression and always put real
   examples of the format in `examples`. The tool checks that they match.
+- **Generic patterns in `base.yaml`:** with nothing to write, the tool
+  replaces project, job, commission or order numbers (`PROJECT-n`), drawing
+  or document numbers (`DOC-n`) and vendor ones (`VENDOR-DOC-n`), MOC/EMOC
+  numbers (`MOC-n`), the name after "Drawn by:", "Checked:", "Approved by:"…
+  (removed), the holder in "© …" or "property of …" (`OWNER`), `X:\…` and
+  `\\server\…` paths, e-mails and web addresses. All of them need a label
+  or an unmistakable shape; anything shaped like a tag stays protected. If
+  one is unwanted for a client: `disable: [project_ref]`.
+- **Label + value:** a pattern with a `(?P<value>…)` group only replaces
+  that group and keeps the label: `'Job No\.\s*(?P<value>\d{5,})'` turns
+  "Job No. 4711" into "Job No. PROJECT-1".
+- **`propagate: true`:** the value found next to its label is then searched
+  for in the whole document, with the same generic name (the project number
+  is often repeated inside drawing numbers). Only values of 6 characters or
+  more; change it with `detection: {propagate_min_length: N}`.
 - **Inherited rules:** to adjust a rule from `base.yaml` or the example,
   repeat its `id` with the keys that change. To remove it, use
   `disable: [id]`.
@@ -326,6 +341,10 @@ To process many PDFs at once or integrate it into other processes:
 ```bash
 # All PDFs in a folder, with a shared map for the project
 uv run sanitize data/project/ --config configs/<client>.yaml --map data/maps/project.map.json
+
+# Same, with neutral output names (PID_001, PID_002…): the original name
+# often carries the site or project. The map records which is which
+uv run sanitize data/project/ --config configs/<client>.yaml --map data/maps/project.map.json --rename PID
 
 # The review UI from the terminal
 uv run review data/drawing.pdf --config configs/<client>.yaml

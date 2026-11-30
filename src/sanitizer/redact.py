@@ -285,6 +285,21 @@ class Match:
     rule: Any  # SubstitutionRule
 
 
+VALUE_GROUP = "value"
+
+
+def match_span(m: re.Match[str]) -> tuple[int, int]:
+    """Tramo que se sustituye de una coincidencia.
+
+    Un patrón con un grupo con nombre `value` solo sustituye ese grupo: la
+    etiqueta que lo acompaña ("Project No.", "Drawn by:") se conserva y sirve
+    de contexto para encontrar el valor.
+    """
+    if VALUE_GROUP in m.re.groupindex and m.group(VALUE_GROUP) is not None:
+        return m.span(VALUE_GROUP)
+    return m.span()
+
+
 def find_matches(
     config: Any,
     text: str,
@@ -313,8 +328,9 @@ def find_matches(
             searches = [(rx, text) for rx in (rule.relaxed_matchers if relaxed else rule.matchers)]
         for rx, haystack in searches:
             for m in rx.finditer(haystack):
-                if m.end() > m.start() and not rule.excepted(text[m.start() : m.end()]):
-                    candidates.append((m.start(), -(m.end() - m.start()), order, m.end(), rule))
+                start, end = match_span(m)
+                if end > start and not rule.excepted(text[start:end]):
+                    candidates.append((start, -(end - start), order, end, rule))
     candidates.sort(key=lambda c: c[:3])
 
     accepted: list[Match] = []
@@ -329,6 +345,41 @@ def find_matches(
             continue
         accepted.append(Match(start, end, rule))
     return accepted, blocked
+
+
+def propagate_values(config: Any, texts: list[str], min_length: int = 6) -> Any:
+    """Config con los valores de las reglas `propagate` convertidos en términos.
+
+    Se buscan las coincidencias de esas reglas en `texts` (todo el documento)
+    y cada regla con valores añade una regla `<id>-values` con la misma
+    plantilla: el `Namer` da la misma denominación al mismo original. Solo
+    se propagan valores de `min_length` caracteres o más.
+    """
+    rules = [r for r in config.substitutions if r.propagate]
+    if not rules:
+        return config
+    values: dict[str, set[str]] = {r.id: set() for r in rules}
+    for text in texts:
+        for m in find_matches(config, text)[0]:
+            if m.rule.id in values:
+                value = " ".join(text[m.start : m.end].split())
+                if len(value) >= min_length:
+                    values[m.rule.id].add(value)
+    extra = [
+        type(rule)(
+            id=f"{rule.id}-values",
+            category=rule.category,
+            description=f"valores encontrados por {rule.id}",
+            replacement=rule.replacement,
+            terms=sorted(values[rule.id]),
+            case_sensitive=rule.case_sensitive,
+        )
+        for rule in rules
+        if values[rule.id]
+    ]
+    if not extra:
+        return config
+    return config.model_copy(update={"substitutions": [*config.substitutions, *extra]})
 
 
 def near_misses(config: Any, text: str, accepted: list[Match]) -> list[tuple[str, Any]]:
@@ -820,8 +871,14 @@ class Session:
     # -- etapas -------------------------------------------------------------
 
     def snapshot(self) -> None:
-        """Datos protegidos por página antes de tocar nada (salvaguarda final)."""
+        """Datos protegidos por página antes de tocar nada (salvaguarda final).
+
+        También aprende los valores de las reglas `propagate` (ver
+        `propagate_values`): la config de la sesión los incluye como términos.
+        """
         with _without_annotations(self.doc) as plain:
+            texts = [text for page in plain for text, _ in _blocks(page)]
+            self.config = propagate_values(self.config, texts, self.detection.propagate_min_length)
             for page in plain:
                 self.protected_before[page.number + 1] = _protected_counts(page, self.config)
 
