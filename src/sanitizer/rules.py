@@ -59,7 +59,7 @@ from sanitizer.inventory import DetectionParams
 from sanitizer.metadata import MetadataPolicy
 from sanitizer.logos import LogoPolicy
 from sanitizer.ocr import OcrPolicy
-from sanitizer.redact import RedactionPolicy, ocr_normalize
+from sanitizer.redact import RedactionPolicy, match_span, ocr_normalize
 from sanitizer.i18n import tr
 
 SCHEMA_VERSION = 1
@@ -67,7 +67,9 @@ SCHEMA_VERSION = 1
 # Caracteres que forman parte de un tag. Con `boundary: token`, un patrón solo
 # encaja si no va pegado a ninguno de ellos: así "PID-001" no se considera un
 # tag dentro de la referencia documental "ACM-2041-PID-001".
-TOKEN_CHARS = r"A-Za-z0-9_\-/"
+# La barra invertida cuenta como parte del token: un tag dentro de una ruta
+# (X:\\PROJ\\P-101.dwg) no se protege y la ruta entera se puede sustituir
+TOKEN_CHARS = r"A-Za-z0-9_\-/\\"
 TOKEN_START = rf"(?<![{TOKEN_CHARS}])"
 TOKEN_END = rf"(?![{TOKEN_CHARS}])"
 
@@ -219,6 +221,11 @@ class SubstitutionRule(_Strict):
     # ("LINDE" no debe encajar dentro de "CYLINDER"). Se buscan con una sola
     # regex combinada: la lista negra tiene miles de términos.
     word_only: bool = False
+    # Los valores que encuentran los patrones de esta regla se buscan después
+    # como términos en todo el documento. Pensado para patrones con etiqueta
+    # (grupo `value`): "Project No. 4711" enseña que "4711" es el código de
+    # proyecto, también donde aparece sin etiqueta (en el nº de plano, p. ej.)
+    propagate: bool = False
 
     @field_validator("terms", "exceptions")
     @classmethod
@@ -770,15 +777,14 @@ def explain(config: Config, text: str) -> list[str]:
     for sub in config.substitutions:
         for rx in sub.matchers:
             for m in rx.finditer(text):
-                a, b = m.span()
+                a, b = match_span(m)
                 clash = any(a < pb and pa < b for pa, pb in protected)
-                if sub.excepted(m.group(0)):
+                if sub.excepted(text[a:b]):
                     verdict = tr("EXCEPCIÓN de la regla: se conserva", "rule EXCEPTION: kept")
                 else:
                     verdict = tr("BLOQUEADO por la lista blanca", "BLOCKED by the whitelist") if clash else f"→ '{sub.replacement}'"
-                lines.append(
-                    tr("  sustituir  ", "  replace    ") + f"'{m.group(0)}' ← '{sub.id}' ({sub.category.value}) {verdict}"
-                )
+                shown = f"'{text[a:b]}'" + (f" (en '{m.group(0)}')" if (a, b) != m.span() else "")
+                lines.append(tr("  sustituir  ", "  replace    ") + f"{shown} ← '{sub.id}' ({sub.category.value}) {verdict}")
     return lines or [tr("  (ninguna regla encaja)", "  (no rule matches)")]
 
 

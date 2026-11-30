@@ -51,6 +51,10 @@ class DetectionParams:
     # (logo, sello). Absoluto y no fracción: en un set mixto el logo puede estar
     # solo en las páginas vectoriales y no en las escaneadas
     repeated_image_min_pages: int = 3
+    # Longitud mínima de un valor de una regla `propagate` para buscarlo en todo
+    # el documento. Los números cortos ("DWG NO. 1135") se sustituyen junto a
+    # su etiqueta, pero no se buscan sueltos: chocarían con cotas, lazos, etc.
+    propagate_min_length: int = 6
     stroke_text: StrokeTextParams = field(default_factory=StrokeTextParams)
 
 
